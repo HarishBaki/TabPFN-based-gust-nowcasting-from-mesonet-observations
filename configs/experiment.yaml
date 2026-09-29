@@ -1,0 +1,64 @@
+# Settings reproducing the published experiments. Changing any value changes the results.
+
+lookback_len: 72          # 5-min steps (6 h of observations)
+horizon_len: 72           # 5-min steps (6 h forecast)
+ref_lat: 42.807785        # static features are lon/lat offsets from this point
+ref_lon: -75.421104
+
+stations:
+  reference_file: 2017/12/20171201.nc   # station list for lag correlation and gust events
+  excluded: [WHIT, MANH, QUEE]
+
+neighbors:
+  map_reference_file: 2023/12/20231231.nc   # station list for the HRRR distance-neighbour map
+  correlated_counts: [6, 5, 5, 5]           # stations picked from the 0-1h, 1-2h, 2-4h, 4-6h lag correlation
+  distance_fallback: 20                     # nearest stations used when a site has no lag correlation
+  hrrr_neighbors: 11                        # HRRR forecasts read at the target + 10 nearest stations
+  hrrr_steps: 25                            # 15-min HRRR output over 6 h, including the analysis time
+
+lag_correlation:
+  # The published runs used 2017-2022 (NYSM_gust_2017-2022_cross_lag_correlation.pkl, a.k.a. "_old");
+  # the notebook as received had been switched to 2021-2022 afterwards.
+  years: [2017, 2018, 2019, 2020, 2021, 2022]
+  threshold: 0
+  # [min_lag, max_lag] in 5-min steps. The published file used 0-12 for "0-1h"
+  # (the notebook as received had 0-72).
+  windows:
+    0_1h: [0, 12]
+    1_2h: [12, 24]
+    2_4h: [24, 48]
+    4_6h: [48, 72]
+
+gust_events:
+  years: [2021, 2022]
+  bin_low: [14, 15, 16, 17, 18, 19, 20, 21, 22]
+  bin_up:  [16, 17, 18, 19, 20, 21, 22, 1000, 1000]   # >= 999 means "and above"
+
+train:
+  start: 2021-01-01 00:00
+  end: 2022-12-31 23:00
+  sample_n: 15000
+  seed: 42
+  strong_bin_target: 800      # top each strong-gust bin up to this many samples
+  # bin_index is the slot in the random sampler's 2 m/s histogram (capped at 10, so slot 11 stays 0)
+  strong_bins:
+    - {name: 16_18ms, cap: 18, bin_index: 8}
+    - {name: 18_20ms, cap: 20, bin_index: 9}
+    - {name: 20_22ms, cap: 22, bin_index: 10}
+    - {name: 22_above, cap: null, bin_index: 11}
+
+test:
+  start: 2023-01-01 00:00
+  end: 2023-12-31 23:00
+  sample_n: 5000
+  seed: 0
+
+case_studies:
+  # lookback start times; forecasts are issued 6 h later (onset 2023-03-26 00 UTC)
+  "20230326_0000": ["2023-03-25 18:00"]
+
+model:
+  # TabPFN checkpoint version. The published runs used v3 (default regressor checkpoint):
+  # the bin borders saved in the legacy results are an exact affine map of v3's.
+  version: v3
+  device: cuda

@@ -1,0 +1,32 @@
+name: gustnow
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12      # shapiq >= 1.6 (OddSHAP estimator for TabPFN SHAP) needs 3.12
+  - numpy
+  - pandas
+  - pyarrow
+  - netcdf4
+  - xarray
+  - scipy
+  - scikit-learn
+  - matplotlib
+  - cartopy
+  - pyyaml
+  - jupytext
+  - nbformat
+  - nbclient
+  - ipykernel
+  - pytest
+  - pot              # optimal transport, for the Kantorovich distance
+  - pip
+  - pip:
+      # cu124 wheel: matches the NVIDIA 12.4 driver on the lab workstations
+      - --extra-index-url https://download.pytorch.org/whl/cu124
+      - torch==2.6.0
+      # >= 8.4 for PASSTHROUGH_INF (native-missingness SHAP with TabPFN v3).
+      # scripts/00_export_legacy_results.py alone needs tabpfn<=8.0.8 to unpickle the
+      # lead author's files; that one-time export is already in results/legacy/.
+      - tabpfn==8.5.0
+      - "tabpfn-extensions[interpretability]==0.6.3"
+      - -e .

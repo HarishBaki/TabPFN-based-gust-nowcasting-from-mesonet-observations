@@ -1,0 +1,4 @@
+# Figure notebooks: the .md is the tracked source, the paired .ipynb holds outputs (gitignored).
+formats = "ipynb,md"
+notebook_metadata_filter = "-all"
+cell_metadata_filter = "-all"
