@@ -14,7 +14,7 @@ import time
 import numpy as np
 
 from gustnow.config import load_experiment, load_paths
-from gustnow.dataset import dataset_file, load_dataset
+from gustnow.dataset import dataset_file, load_dataset, validate_dataset_metadata
 from gustnow.features import CASES, build_design_matrix, feature_names
 from gustnow.model import make_regressor
 
@@ -37,6 +37,8 @@ def main():
     paths, cfg = load_paths(args.paths), load_experiment()
     train = load_dataset(dataset_file(paths.derived_dir, "train"))
     test = load_dataset(dataset_file(paths.derived_dir, args.test))
+    validate_dataset_metadata(train, cfg, "train")
+    validate_dataset_metadata(test, cfg, "test" if args.test == "test_2023" else "case")
     x_train, _ = build_design_matrix(train["x_features"], train["x_static"], train["hrrr"], args.case)
     x_test, _ = build_design_matrix(test["x_features"], test["x_static"], test["hrrr"], args.case)
     names = np.array(feature_names(args.case))

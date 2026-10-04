@@ -19,7 +19,7 @@ from gustnow.config import CONFIG_DIR, REPO_ROOT
 
 STATIONS = [f"S{i:03d}" for i in range(24)] + ["WHIT"]   # WHIT is on the excluded list
 DAYS = {
-    "reference": [datetime.date(2017, 12, 1), datetime.date(2023, 12, 31)],
+    "reference": [datetime.date(2021, 12, 1), datetime.date(2023, 12, 31)],
     "train": [datetime.date(2021, 1, d) for d in range(1, 5)],
     "test": [datetime.date(2023, 1, d) for d in range(1, 5)],
     "case": [datetime.date(2023, 3, 25), datetime.date(2023, 3, 26)],
@@ -106,6 +106,9 @@ def test_pipeline(synthetic):
     assert train["x_features"].shape[1:] == (72, 23)       # 21 stations + wind direction cos/sin
     assert train["hrrr"].shape[1:] == (25, 13)             # 11 HRRR points + target wind direction
     assert train["y"].shape[0] >= 40 and test["y"].shape == (10, 72)
+    assert train["dataset_kind"].item() == "train" and test["dataset_kind"].item() == "test"
+    np.testing.assert_array_equal(train["lag_years"], [2021])
+    assert train["sampling_policy"].item() == "complete_window_within_period"
     # WHIT is excluded; S003 has a missing gust inside the case's forecast window
     assert set(case["sites"]) == set(STATIONS) - {"WHIT", "S003"}
 

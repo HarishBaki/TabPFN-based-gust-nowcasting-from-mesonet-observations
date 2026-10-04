@@ -97,7 +97,8 @@ Figures follow the layout and styling of the published ones in the `manuscript` 
 (~7 GB each, not in git) were converted by `scripts/00_export_legacy_results.py` into
 `results/legacy/`. The conversion recomputes every stored metric and checks it matches.
 
-Refactoring must not change the published numbers, so:
+The exported published numbers are retained under `results/legacy/` as provenance. Tests still
+compare individual operations with the legacy notebooks where their behavior remains intentional:
 
 - `tests/test_units.py` checks the new feature, neighbour-selection and lag-correlation code against
   functions loaded directly from the legacy notebooks.
@@ -124,14 +125,27 @@ These look unintended, but changing any of them changes the published samples or
    all are skipped because of how their mask is stored.
 6. The leap-year test for the day-of-year feature uses `year % 4 == 0`, from the window's first time step.
 
+### Corrected legacy behaviour
+
+The legacy random sampler constrained only a sample window's start time, allowing a late-December
+12-hour window to enter the following year. Dataset generation now requires the entire window to
+remain inside the configured inclusive training or test period. The sampler's
+`allow_period_crossing=True` option is retained only for direct regression comparisons with the
+legacy notebook.
+
 ## Open items
 
-- Code for Figs. 2–4 is still to be written.
+- Figure 4 requires SHAP outputs from `scripts/06_shap.py`; its plotting code is already present.
 
-### How close the refactored pipeline gets to the published run
+### Corrected pipeline versus the published run
 
-- **Test set (2023):** identical, sample for sample.
+- **Periods:** training samples and lag correlations use only 2021-2022; complete test windows remain
+  within 2023. This intentionally differs from the legacy boundary handling and 2017-2022 lag file.
 - **Model:** TabPFN v3, identified from the bin borders saved in the legacy results.
 - **Training set:** the published run used different training-set settings than the notebook as received;
   its first-lead-time targets have mean 5.18 / std 4.06 m/s vs 5.45 / 4.29 here. Scores are close
   (T+5 min hybrid RMSE 0.877 vs 0.860 m/s) but not identical. Fig. 1 uses the published results in `results/legacy/`.
+
+Tracked regenerated datasets, non-legacy results, and figures must be rebuilt after changing the
+sampling periods or lag-correlation configuration; their embedded `run.json` records identify runs
+made with older settings.

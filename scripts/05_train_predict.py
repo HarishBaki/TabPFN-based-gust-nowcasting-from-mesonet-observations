@@ -10,7 +10,7 @@ import logging
 import numpy as np
 
 from gustnow.config import load_experiment, load_paths
-from gustnow.dataset import dataset_file, load_dataset
+from gustnow.dataset import dataset_file, load_dataset, validate_dataset_metadata
 from gustnow.features import CASES, build_design_matrix, persistence
 from gustnow.metrics import hrrr_target_series, metrics_table
 from gustnow.model import QUANTILES, fit_predict_direct
@@ -30,6 +30,8 @@ def main():
     paths, cfg = load_paths(args.paths), load_experiment()
     train = load_dataset(dataset_file(paths.derived_dir, "train"))
     test = load_dataset(dataset_file(paths.derived_dir, args.test))
+    validate_dataset_metadata(train, cfg, "train")
+    validate_dataset_metadata(test, cfg, "test" if args.test == "test_2023" else "case")
     steps = args.steps or list(range(cfg["horizon_len"]))
 
     x_train, _ = build_design_matrix(train["x_features"], train["x_static"], train["hrrr"], args.case)

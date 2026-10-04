@@ -1,13 +1,17 @@
 """New code vs. the legacy notebook code on synthetic inputs (no data needed)."""
 
+import datetime
+import pickle
 import textwrap
 
 import numpy as np
 import pytest
 
+from gustnow.dataset import lag_correlation_file, load_cross_lag
 from gustnow.features import build_design_matrix, compress_lookback, flatten_feature_major
 from gustnow.lag_correlation import cross_lag_matrix, cross_lag_matrix_threshold
 from gustnow.neighbors import select_correlated_sites
+from gustnow.sampling import window_within_period
 
 from legacy_code import LAG_NOTEBOOK, MAIN_NOTEBOOK, cell_containing, load_functions
 
@@ -17,6 +21,36 @@ rng = np.random.default_rng(0)
 @pytest.fixture(scope="module")
 def legacy_lag():
     return load_functions(LAG_NOTEBOOK)
+
+
+def test_complete_sample_window_must_remain_in_period():
+    start = datetime.datetime(2021, 1, 1, 0, 0)
+    end = datetime.datetime(2022, 12, 31, 23, 0)
+    assert window_within_period(
+        datetime.datetime(2022, 12, 31, 11, 5),
+        datetime.datetime(2022, 12, 31, 23, 5),
+        start,
+        end,
+    )
+    assert not window_within_period(
+        datetime.datetime(2022, 12, 31, 12, 5),
+        datetime.datetime(2023, 1, 1, 0, 5),
+        start,
+        end,
+    )
+
+
+def test_stale_lag_configuration_is_rejected(tmp_path):
+    path = lag_correlation_file(tmp_path)
+    with open(path, "wb") as f:
+        pickle.dump({"years": [2017, 2018, 2019, 2020, 2021, 2022]}, f)
+    expected = {
+        "years": [2021, 2022],
+        "threshold": 0,
+        "windows": {"0_1h": [0, 12], "1_2h": [12, 24], "2_4h": [24, 48], "4_6h": [48, 72]},
+    }
+    with pytest.raises(RuntimeError, match="rerun scripts/02_lag_correlation.py"):
+        load_cross_lag(tmp_path, expected)
 
 
 def test_lag_correlation_matches_legacy(legacy_lag):
@@ -61,4 +95,3 @@ def test_design_matrix_matches_legacy_cell():
     for case, want in expected.items():
         got, _ = build_design_matrix(x, static, hrrr, case)
         np.testing.assert_array_equal(got, want.astype("float32"))
-

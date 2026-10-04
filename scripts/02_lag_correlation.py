@@ -22,7 +22,11 @@ def main():
     gust, _ = load_variable_series(paths.nysm_dir, "wmax_merge", lc["years"], stations)
     logging.info("gust series: %s", gust.shape)
 
-    bundle = {}
+    bundle = {
+        "years": list(lc["years"]),
+        "threshold": lc["threshold"],
+        "windows": {name: list(bounds) for name, bounds in lc["windows"].items()},
+    }
     for name, (min_lag, max_lag) in lc["windows"].items():
         logging.info("window %s: lags %d-%d", name, min_lag, max_lag)
         bundle[f"cross_lag_correlation_{name}"] = cross_lag_matrix_threshold(

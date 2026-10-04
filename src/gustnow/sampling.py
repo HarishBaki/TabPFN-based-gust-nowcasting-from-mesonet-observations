@@ -7,9 +7,10 @@ station. Three drivers decide which (time, station) pairs to draw:
 - `sample_from_events`     around listed strong-gust events (oversampling strong bins)
 - `sample_fixed_times_all_sites`   every station at fixed times (case studies)
 
-Reproducibility: the drivers use Python's global `random` module and draw in exactly
-the same order as the published notebook, so a given seed yields the same samples.
-Keep it that way -- reordering or adding draws changes the datasets.
+Reproducibility: the drivers use Python's global `random` module and retain the legacy
+draw order. The corrected default rejects windows that cross the configured period;
+`allow_period_crossing=True` restores the legacy random-sampler behavior for regression
+comparisons. Reordering or adding other draws changes the datasets.
 """
 
 from __future__ import annotations
@@ -30,6 +31,15 @@ from .neighbors import select_correlated_sites, select_distance_sites
 log = logging.getLogger(__name__)
 
 FIVE_MIN = datetime.timedelta(minutes=5)
+
+
+def window_within_period(t0, t1, period_start, period_end) -> bool:
+    """Whether every 5-min timestamp in the half-open window [t0, t1) is in the period.
+
+    Experiment periods use inclusive endpoints (for example, 2022-12-31 23:00). Because
+    `t1` itself is excluded, the last timestamp read from a window is `t1 - FIVE_MIN`.
+    """
+    return t0 >= period_start and t1 - FIVE_MIN <= period_end
 
 
 @dataclass
@@ -120,13 +130,21 @@ class SampleBuilder:
         return min(int(np.int32(gust_max / 2)), 10)
 
 
-def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_list=(), seed: int = 42):
-    """Draw `n` valid samples at random hours in [t_start, t_end) and random stations.
+def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_list=(), seed: int = 42,
+                         allow_period_crossing: bool = False):
+    """Draw `n` valid samples at random hours and random stations.
 
     Stations are drawn from `site_list` when given (only those present that day),
     otherwise from every station. Also returns a 12-slot histogram of the max target
     gust in 2 m/s bins (slot 10 collects >= 20 m/s; slot 11 is never filled).
+
+    By default, every timestamp in the complete lookback-plus-forecast window must fall
+    in the inclusive period [t_start, t_end]. `allow_period_crossing=True` reproduces the
+    legacy notebook, which constrained only the randomly drawn window start and therefore
+    allowed late-December windows to extend into the next year.
     """
+    if not allow_period_crossing and t_start + datetime.timedelta(hours=builder.total_hours) > t_end:
+        raise ValueError("Sampling period is shorter than one complete lookback-plus-forecast window")
     random.seed(seed)
     n_hours = int(np.int32((t_end - t_start).total_seconds() / 3600))
     out = SampleSet()
@@ -136,6 +154,8 @@ def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_li
         if len(out) % 100 == 0:
             log.info("sample %d: %s", len(out), t0)
         files, t1 = builder.window(t0)
+        if not allow_period_crossing and not window_within_period(t0, t1, t_start, t_end):
+            continue
         if not all(f.is_file() for f in files):
             log.warning("missing NYSM files: %s", files)
             continue
@@ -161,12 +181,17 @@ def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_li
     return out, bin_sizes
 
 
-def sample_from_events(builder: SampleBuilder, events, seed: int = 42, n_max=10**20):
+def sample_from_events(builder: SampleBuilder, events, seed: int = 42, n_max=10**20,
+                       period_start=None, period_end=None):
     """Samples whose forecast window contains a listed event (columns datetime, site_id).
 
     Each event's forecast start is shifted by a random 6-11 h before the event hour, so
-    the event hour lands 0-5 h into the forecast. Stops after `n_max` valid samples.
+    the event hour lands 0-5 h into the forecast. Stops after `n_max` valid samples. When
+    `period_start` and `period_end` are supplied, the complete sample window must remain
+    within that inclusive period.
     """
+    if (period_start is None) != (period_end is None):
+        raise ValueError("period_start and period_end must be provided together")
     random.seed(seed)
     out = SampleSet()
     i = 0
@@ -176,6 +201,9 @@ def sample_from_events(builder: SampleBuilder, events, seed: int = 42, n_max=10*
         if i % 100 == 0:
             log.info("event %d: %s", i, t0)
         files, t1 = builder.window(t0)
+        if period_start is not None and not window_within_period(t0, t1, period_start, period_end):
+            i += 1
+            continue
         if not all(f.is_file() for f in files):
             log.warning("missing NYSM files: %s", files)
             i += 1

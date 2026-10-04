@@ -16,6 +16,7 @@ from .sampling import SampleBuilder, sample_fixed_times_all_sites, sample_from_e
 log = logging.getLogger(__name__)
 
 ARRAY_KEYS = ("x_features", "x_static", "y", "hrrr", "sites")
+STRICT_WINDOW_POLICY = "complete_window_within_period"
 
 
 def neighbor_map_file(derived_dir: Path) -> Path:
@@ -30,10 +31,62 @@ def dataset_file(derived_dir: Path, name: str) -> Path:
     return Path(derived_dir) / "datasets" / f"{name}.npz"
 
 
-def load_cross_lag(derived_dir: Path) -> dict:
+def _format_period_bound(value) -> str:
+    return parse_time(value).isoformat(sep=" ", timespec="minutes")
+
+
+def dataset_metadata(cfg: dict, kind: str) -> dict:
+    """Provenance saved with a generated train, test, or case-study dataset."""
+    metadata = {
+        "dataset_kind": kind,
+        "lag_years": np.asarray(cfg["lag_correlation"]["years"], dtype="int16"),
+    }
+    if kind in ("train", "test"):
+        period = cfg[kind]
+        metadata.update(
+            period_start=_format_period_bound(period["start"]),
+            period_end=_format_period_bound(period["end"]),
+            sampling_policy=STRICT_WINDOW_POLICY,
+        )
+    return metadata
+
+
+def validate_dataset_metadata(data: dict, cfg: dict, expected_kind: str | None = None):
+    """Reject datasets generated under stale or unknown temporal settings."""
+    required = {"dataset_kind", "lag_years"}
+    missing = required - data.keys()
+    if missing:
+        raise RuntimeError(f"Dataset provenance is missing {sorted(missing)}; rerun scripts/04_build_datasets.py")
+    kind = str(data["dataset_kind"].item())
+    if expected_kind is not None and kind != expected_kind:
+        raise RuntimeError(f"Expected a {expected_kind} dataset, found {kind!r}")
+    expected = dataset_metadata(cfg, kind)
+    for key, value in expected.items():
+        actual = data.get(key)
+        if actual is None or not np.array_equal(np.asarray(actual), np.asarray(value)):
+            raise RuntimeError(
+                f"Dataset {key} does not match the current 2021-2022/2023 configuration; "
+                "rerun scripts/04_build_datasets.py"
+            )
+
+
+def load_cross_lag(derived_dir: Path, expected_cfg: dict | None = None) -> dict:
     """Lag-correlation bundle as {'matrices': [0-1h, 1-2h, 2-4h, 4-6h], 'stations', 'lat', 'lon'}."""
-    with open(lag_correlation_file(derived_dir), "rb") as f:
+    path = lag_correlation_file(derived_dir)
+    with open(path, "rb") as f:
         bundle = pickle.load(f)
+    if expected_cfg is not None:
+        expected = {
+            "years": list(expected_cfg["years"]),
+            "threshold": expected_cfg["threshold"],
+            "windows": {name: list(bounds) for name, bounds in expected_cfg["windows"].items()},
+        }
+        actual = {key: bundle.get(key) for key in expected}
+        if actual != expected:
+            raise RuntimeError(
+                f"{path} was generated with different or missing lag-correlation settings; "
+                "rerun scripts/02_lag_correlation.py"
+            )
     windows = ("0_1h", "1_2h", "2_4h", "4_6h")
     return {
         "matrices": [bundle[f"cross_lag_correlation_{w}"] for w in windows],
@@ -46,7 +99,7 @@ def load_cross_lag(derived_dir: Path) -> dict:
 def make_builder(paths, cfg) -> SampleBuilder:
     with open(neighbor_map_file(paths.derived_dir), "rb") as f:
         site_neighbor_map = pickle.load(f)
-    return SampleBuilder(paths, cfg, load_cross_lag(paths.derived_dir), site_neighbor_map)
+    return SampleBuilder(paths, cfg, load_cross_lag(paths.derived_dir, cfg["lag_correlation"]), site_neighbor_map)
 
 
 def _concat(parts):
@@ -57,13 +110,15 @@ def _concat(parts):
 def build_training_set(builder: SampleBuilder, paths, cfg) -> tuple[dict, np.ndarray]:
     """Random 2021-2022 samples, then each strong-gust bin topped up from its event table.
 
-    Order of operations (and so of random draws) follows the published notebook exactly.
-    Returns the shuffled arrays and the random sampler's gust histogram.
+    Order of operations follows the published notebook, except that complete sample windows
+    are confined to the configured training period. Returns the shuffled arrays and the random
+    sampler's gust histogram.
     """
     tr = cfg["train"]
+    period_start, period_end = parse_time(tr["start"]), parse_time(tr["end"])
     stations = builder.cross_stations
-    raw, bin_sizes = sample_random_binned(builder, parse_time(tr["start"]), parse_time(tr["end"]),
-                                          tr["sample_n"], stations, seed=tr["seed"])
+    raw, bin_sizes = sample_random_binned(builder, period_start, period_end, tr["sample_n"],
+                                          stations, seed=tr["seed"])
     log.info("random sample gust histogram: %s", bin_sizes)
 
     random.seed(tr["seed"])
@@ -75,7 +130,8 @@ def build_training_set(builder: SampleBuilder, paths, cfg) -> tuple[dict, np.nda
         if needed > 0:
             needed = np.min([needed, events.shape[0]])
             log.info("reading %s samples of bin %s", needed, b["name"])
-            parts.append(sample_from_events(builder, events, seed=tr["seed"], n_max=needed).stacked())
+            parts.append(sample_from_events(builder, events, seed=tr["seed"], n_max=needed,
+                                            period_start=period_start, period_end=period_end).stacked())
         else:
             log.info("bin %s already has enough samples", b["name"])
 

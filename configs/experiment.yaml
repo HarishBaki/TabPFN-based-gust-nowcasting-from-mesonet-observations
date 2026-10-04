@@ -6,7 +6,7 @@ ref_lat: 42.807785        # static features are lon/lat offsets from this point
 ref_lon: -75.421104
 
 stations:
-  reference_file: 2017/12/20171201.nc   # station list for lag correlation and gust events
+  reference_file: 2021/12/20211201.nc   # station list for lag correlation and gust events
   excluded: [WHIT, MANH, QUEE]
 
 neighbors:
@@ -17,9 +17,8 @@ neighbors:
   hrrr_steps: 25                            # 15-min HRRR output over 6 h, including the analysis time
 
 lag_correlation:
-  # The published runs used 2017-2022 (NYSM_gust_2017-2022_cross_lag_correlation.pkl, a.k.a. "_old");
-  # the notebook as received had been switched to 2021-2022 afterwards.
-  years: [2017, 2018, 2019, 2020, 2021, 2022]
+  # Use only the in-context-learning period; do not derive neighbours from earlier years.
+  years: [2021, 2022]
   threshold: 0
   # [min_lag, max_lag] in 5-min steps. The published file used 0-12 for "0-1h"
   # (the notebook as received had 0-72).
@@ -35,6 +34,7 @@ gust_events:
   bin_up:  [16, 17, 18, 19, 20, 21, 22, 1000, 1000]   # >= 999 means "and above"
 
 train:
+  # Inclusive data bounds: complete 12-h sample windows must remain within these timestamps.
   start: 2021-01-01 00:00
   end: 2022-12-31 23:00
   sample_n: 15000
@@ -48,6 +48,7 @@ train:
     - {name: 22_above, cap: null, bin_index: 11}
 
 test:
+  # Inclusive data bounds: complete 12-h sample windows must remain within calendar year 2023.
   start: 2023-01-01 00:00
   end: 2023-12-31 23:00
   sample_n: 5000
