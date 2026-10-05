@@ -1,11 +1,11 @@
 # Copy to configs/paths.yaml (gitignored) and edit for your machine,
 # or point GUSTNOW_PATHS at another file. Relative paths resolve against the repo root.
 
-# Raw inputs
-nysm_dir: /home/chris/nysm_standard          # daily NYSM files: YYYY/MM/YYYYMMDD.nc
-hrrr_dir: /home/chris/hrrr_data_parquet      # HRRR point forecasts: <STATION>/YYYYMMDD_HH.parquet
+# Raw inputs (data/raw is gitignored)
+nysm_dir: data/raw/nysm          # daily NYSM files: YYYY/MM/YYYYMMDD.nc
+hrrr_dir: data/raw/hrrr          # HRRR point forecasts: <STATION>/YYYYMMDD_HH.parquet
 
 # Outputs
-derived_dir: derived      # neighbour map, lag correlation, gust event tables, sample datasets
+derived_dir: data/derived # neighbour map, lag correlation, gust event tables, sample datasets
 results_dir: results      # per-run metrics and predictions
 figures_dir: figures

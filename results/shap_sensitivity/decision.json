@@ -1,0 +1,9 @@
+{
+  "note": "The 2048 reference is not treated as exact ground truth.",
+  "pass_by_budget": {
+    "1024": false,
+    "512": false
+  },
+  "recommended_budget": 2048,
+  "reference_budget": 2048
+}

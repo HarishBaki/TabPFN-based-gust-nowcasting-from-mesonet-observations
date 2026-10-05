@@ -66,12 +66,14 @@ def synthetic(tmp_path_factory):
     lat, lon = rng.uniform(40.5, 45, len(STATIONS)), rng.uniform(-79.7, -72, len(STATIONS))
     for days in DAYS.values():
         for day in days:
-            write_nysm_day(root / "nysm", day, lat, lon, rng)
+            write_nysm_day(root / "data" / "raw" / "nysm", day, lat, lon, rng)
     for key in ("train", "test", "case"):
         for day in DAYS[key]:
-            write_hrrr_day(root / "hrrr", day, rng)
+            write_hrrr_day(root / "data" / "raw" / "hrrr", day, rng)
 
-    paths = {"nysm_dir": str(root / "nysm"), "hrrr_dir": str(root / "hrrr"), "derived_dir": str(root / "derived"),
+    paths = {"nysm_dir": str(root / "data" / "raw" / "nysm"),
+             "hrrr_dir": str(root / "data" / "raw" / "hrrr"),
+             "derived_dir": str(root / "data" / "derived"),
              "results_dir": str(root / "results"), "figures_dir": str(root / "figures")}
     (root / "paths.yaml").write_text(yaml.safe_dump(paths))
 
@@ -99,7 +101,7 @@ def test_pipeline(synthetic):
     run("03_gust_events.py", synthetic)
     run("04_build_datasets.py", synthetic)
 
-    derived = synthetic / "derived"
+    derived = synthetic / "data" / "derived"
     train = np.load(derived / "datasets" / "train.npz")
     test = np.load(derived / "datasets" / "test_2023.npz")
     case = np.load(derived / "datasets" / "case_20230326_0000.npz")

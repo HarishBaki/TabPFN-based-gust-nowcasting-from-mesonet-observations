@@ -7,12 +7,20 @@ __pycache__/
 # machine-specific paths
 configs/paths.yaml
 
+# raw source data (not distributed; keep local)
+/data/raw/
+
 # figure notebooks: the paired .md is the source; .ipynb holds outputs
 notebooks/*.ipynb
 
 # large outputs (regenerate with scripts/04 and scripts/05)
-derived/datasets/
+/data/derived/datasets/
 results/**/predictions.npz
+
+# long-running SHAP arrays and scheduler logs; manifests and compact summaries stay tracked
+/results/shap_sample_sensitivity/step_*/chunks/
+/results/shap_sample_sensitivity/step_*/merged.npz
+/slurm_logs/
 
 # lead author's original result pickles (~7 GB each); exported to results/legacy/
 legacy/tabpfn_*.pkl

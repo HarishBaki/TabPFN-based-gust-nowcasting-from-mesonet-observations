@@ -19,7 +19,8 @@ from gustnow.model import QUANTILES, fit_predict_direct
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", required=True, choices=list(CASES))
-    parser.add_argument("--test", default="test_2023", help="dataset name in derived/datasets (e.g. case_20230326_0000)")
+    parser.add_argument("--test", default="test_2023",
+                        help="dataset name in data/derived/datasets (e.g. case_20230326_0000)")
     parser.add_argument("--keep-distribution", action="store_true",
                         help="also save the full predictive distribution (logits + borders); large for big test sets")
     parser.add_argument("--steps", type=int, nargs="+", help="lead-time step indices (default: all)")

@@ -22,21 +22,28 @@ conda activate gustnow
 python -m ipykernel install --user --name gustnow   # kernel for the figure notebooks
 ```
 
-The pinned versions (torch 2.6 for CUDA 12.4, tabpfn 8.0.8) are explained in `environment.yml`.
+The pinned versions (torch 2.6 for CUDA 12.4, tabpfn 8.5.0) are explained in `environment.yml`.
 TabPFN downloads its weights from Hugging Face on first use. The published results use the
 TabPFN v3 checkpoint, which requires accepting Prior Labs' licence (tabpfn prompts for it on first use).
 
 ## Data
 
-Two raw inputs are needed (not distributed here):
+Two raw inputs are needed. They live under `data/raw/`, which is not distributed and is ignored by Git:
 
-- **NYSM** daily netCDF files, `YYYY/MM/YYYYMMDD.nc`, with `station`, `lat`, `lon`, `time_5M`,
+- **NYSM** daily netCDF files, `data/raw/nysm/YYYY/MM/YYYYMMDD.nc`, with `station`, `lat`, `lon`, `time_5M`,
   `wmax_merge` (gust) and `wdir_merge` (wind direction) at 5-min resolution.
-- **HRRR** point forecasts at each station, `<STATION>/YYYYMMDD_HH.parquet`, with 25 rows
+- **HRRR** point forecasts at each station, `data/raw/hrrr/<STATION>/YYYYMMDD_HH.parquet`, with 25 rows
   (analysis + 15-min output to 6 h) of `valid_time`, `gust`, `wind_direction`.
 
-Copy `configs/paths.example.yaml` to `configs/paths.yaml` and set the directories.
+Copy `configs/paths.example.yaml` to `configs/paths.yaml`; its defaults use this layout. Edit it only
+if the data lives elsewhere.
 All experiment settings (periods, sample sizes, seeds, neighbour counts) are in `configs/experiment.yaml`.
+
+```text
+data/
+├── raw/       # source NYSM and HRRR files; ignored by Git
+└── derived/   # reproducible outputs from pipeline steps 01-04
+```
 
 ## Pipeline
 
@@ -49,8 +56,27 @@ python scripts/05_train_predict.py --case hybrid                          # and 
 python scripts/05_train_predict.py --case hybrid --test case_20230326_0000 --keep-distribution
 ```
 
-Outputs go to `derived/` (steps 01–04) and `results/<case>__<test>/` (step 05: `metrics.csv`,
+Outputs go to `data/derived/` (steps 01–04) and `results/<case>__<test>/` (step 05: `metrics.csv`,
 `predictions.npz` with mean/median/mode/quantiles, and optionally the full predictive distribution).
+
+### Current reproduction status (2026-10-05)
+
+- The raw NYSM and HRRR data are present under `data/raw/`; Git ignores this directory.
+- Steps 01–04 were rerun from the copied raw data. The resulting datasets contain 17,504 training
+  samples, 5,000 test samples, and 123 samples for the 26 March 2023 case study.
+- Step 05 was rerun for HRRR, NYSM, and Hybrid over all 72 five-minute lead times on the complete
+  5,000-sample test set. Each prediction mean has shape `(5000, 72)`, and each metrics table has
+  72 TabPFN rows, 72 persistence rows, and 24 raw-HRRR rows. Wall times were 4,955 s (HRRR),
+  5,639 s (NYSM), and 6,616 s (Hybrid).
+- The three case-study runs were also regenerated with their predictive distributions. Figures 1–3
+  now use the corrected pipeline outputs; Figure 1 no longer reads `results/legacy/`.
+- Verification currently reports 14 passing tests and one skipped optional comparison whose external
+  legacy lag-correlation file is not available. `git diff --check` passes.
+- The SHAP budget-sensitivity experiment is complete: 27/27 archives at three leads, three budgets,
+  and three estimator seeds. Budgets 512 and 1,024 failed the fixed stability criteria; the user
+  selected 2,048. The next stage will explain all 5,000 cases at T+60/T+180/T+360 to select the
+  production sample count. These three full-test runs are active in Slurm jobs 4906–4908. Production
+  remains 0/24 lead files, so Figure 4 is not yet regenerated.
 
 Library code is in `src/gustnow/`:
 
@@ -68,7 +94,7 @@ Library code is in `src/gustnow/`:
 
 All paper figures are in one notebook, `notebooks/figures.md`, a [jupytext](https://jupytext.readthedocs.io)
 Markdown file (tracked) paired with `notebooks/figures.ipynb` (outputs, not tracked). It reads only
-`results/` and `derived/`, so it needs neither the raw data nor a GPU, and saves each figure to `figures/`.
+`results/` and `data/derived/`, so it needs neither the raw data nor a GPU, and saves each figure to `figures/`.
 
 ```bash
 jupytext --sync notebooks/figures.md          # creates/updates the paired .ipynb
@@ -86,7 +112,7 @@ Figures follow the layout and styling of the published ones in the `manuscript` 
 
 | Section | Paper figure | Status |
 |---|---|---|
-| Figure 1 | RMSE by lead time | done; reproduces the published figure from `results/legacy/` |
+| Figure 1 | RMSE by lead time | done; regenerated from all 72 leads for all three setups on the 5000-sample test set |
 | Figure 2 | 26 Mar 2023 case maps and station series | done; TabPFN curves come from regenerated case runs, so differ slightly from the paper |
 | Figure 3 | Distributional verification | done; persistence matches the paper exactly, TabPFN curves as for Fig. 2 |
 | Figure 4 | SHAP importance | code done (tested on synthetic SHAP files); needs `results/shap/` from `scripts/06_shap.py` |
@@ -102,9 +128,10 @@ compare individual operations with the legacy notebooks where their behavior rem
 
 - `tests/test_units.py` checks the new feature, neighbour-selection and lag-correlation code against
   functions loaded directly from the legacy notebooks.
-- `tests/test_regression.py` checks the sample sets drawn by the new samplers are identical to those
-  from the legacy loaders, and the derived files match the published ones. It needs the real data
-  and runs only when that is readable.
+- `tests/test_regression.py` checks the sample sets drawn by the new samplers against the legacy
+  loaders and verifies derived event tables against the current raw NetCDF snapshot. The event CSVs
+  bundled with that snapshot predate small NetCDF revisions and are retained only as source provenance.
+  These tests need the real data and run only when it is readable.
 - `tests/test_pipeline_smoke.py` runs scripts 01–05 on a small synthetic dataset.
 
 ```bash
@@ -135,7 +162,18 @@ legacy notebook.
 
 ## Open items
 
-- Figure 4 requires SHAP outputs from `scripts/06_shap.py`; its plotting code is already present.
+### SHAP plan for Figure 4 (not yet executed)
+
+The authoritative cross-tool plan is `../../SHAP_PLAN.md`. The completed sensitivity experiment used
+50 shared stratified samples, T+60/T+180/T+360, budgets 512/1,024/2,048, and estimator seeds 0/1/2.
+It evaluated 1,612,800 coalitions and completed in 40–42 minutes across three A6000 GPUs. Neither 512
+nor 1,024 passed the fixed feature-ranking, grouped-importance, efficiency, and seed-stability checks;
+the user therefore selected 2,048 on 2026-10-05.
+
+Sample-count sensitivity will use all 5,000 cases at T+60, T+180, and T+360 as the reference, then
+derive repeated nested subsets without recomputing SHAP. The smallest stable sample count will be used
+for all 24 production leads and for overall, seasonal, diurnal, and day/night summaries. The three
+full-test sample-sensitivity jobs are running in Slurm; no remaining-lead production job has been launched.
 
 ### Corrected pipeline versus the published run
 
@@ -144,8 +182,9 @@ legacy notebook.
 - **Model:** TabPFN v3, identified from the bin borders saved in the legacy results.
 - **Training set:** the published run used different training-set settings than the notebook as received;
   its first-lead-time targets have mean 5.18 / std 4.06 m/s vs 5.45 / 4.29 here. Scores are close
-  (T+5 min hybrid RMSE 0.877 vs 0.860 m/s) but not identical. Fig. 1 uses the published results in `results/legacy/`.
+  (T+5 min hybrid RMSE 0.877 vs 0.860 m/s) but not identical. Fig. 1 uses the corrected, regenerated
+  results; the published results remain in `results/legacy/` for provenance.
 
-Tracked regenerated datasets, non-legacy results, and figures must be rebuilt after changing the
+Tracked derived intermediates, regenerated datasets, non-legacy results, and figures must be rebuilt after changing the
 sampling periods or lag-correlation configuration; their embedded `run.json` records identify runs
 made with older settings.

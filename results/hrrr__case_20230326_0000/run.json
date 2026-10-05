@@ -81,7 +81,7 @@
     "ref_lat": 42.807785,
     "ref_lon": -75.421104,
     "stations": {
-      "reference_file": "2017/12/20171201.nc",
+      "reference_file": "2021/12/20211201.nc",
       "excluded": [
         "WHIT",
         "MANH",
@@ -102,10 +102,6 @@
     },
     "lag_correlation": {
       "years": [
-        2017,
-        2018,
-        2019,
-        2020,
         2021,
         2022
       ],

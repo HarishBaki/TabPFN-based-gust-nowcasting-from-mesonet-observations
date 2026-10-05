@@ -1,4 +1,4 @@
-"""Draw the training set (2021-2022), test set (2023) and case-study samples into derived/datasets/."""
+"""Draw training, test and case-study samples into data/derived/datasets/."""
 
 import argparse
 import logging
