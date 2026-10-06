@@ -1,0 +1,45 @@
+{
+  "budget": 2048,
+  "date": "2026-10-06",
+  "estimated_remaining_gpu_hours": 24,
+  "estimated_wall_hours_on_three_gpus": 8,
+  "full_lead_production": {
+    "lead_count": 24,
+    "sample_count": 480,
+    "sample_selection": "One frozen stratified subset from the existing nested design; exact replicate to be frozen before execution.",
+    "scope": "Overall grouped and top-feature importance only."
+  },
+  "original_joint_criterion": {
+    "minimum_passing_sample_count": 1920,
+    "note": "This criterion jointly required category magnitudes, category ordering, top-10 overlap, and subgroup precision. It remains the sensitivity result and is not overwritten by the revised production scope."
+  },
+  "rationale_for_480": {
+    "category_magnitude_passing_replicates_out_of_100": {
+      "180": 100,
+      "360": 100,
+      "60": 99
+    },
+    "p95_maximum_category_relative_error_by_lead": {
+      "180": 0.06578905309917943,
+      "360": 0.06027707509501372,
+      "60": 0.07662113086658878
+    },
+    "top10_p05_overlap": {
+      "360": 10,
+      "60": 9
+    },
+    "t180_original_joint_passes": 75,
+    "t180_original_joint_failure_reason": "Category ordering changed among nearly tied categories even though all category magnitudes met the 10% criterion."
+  },
+  "sensitivity_reporting": {
+    "placement": "Methods or concise supplement; not required as a main-results figure.",
+    "retain_budget_and_sample_evidence": true
+  },
+  "status": "documented; execution paused by user",
+  "supplement": {
+    "lead_minutes": [60, 180, 360],
+    "sample_count": 5000,
+    "scope": "Optional seasonal and day/night comparisons using already-computed records.",
+    "wording_constraint": "Do not claim that 5000 samples were proven necessary; they are used because complete records already exist and maximize subgroup precision without additional SHAP compute."
+  }
+}

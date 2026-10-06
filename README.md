@@ -59,7 +59,7 @@ python scripts/05_train_predict.py --case hybrid --test case_20230326_0000 --kee
 Outputs go to `data/derived/` (steps 01–04) and `results/<case>__<test>/` (step 05: `metrics.csv`,
 `predictions.npz` with mean/median/mode/quantiles, and optionally the full predictive distribution).
 
-### Current reproduction status (2026-10-05)
+### Current reproduction status (2026-10-06)
 
 - The raw NYSM and HRRR data are present under `data/raw/`; Git ignores this directory.
 - Steps 01–04 were rerun from the copied raw data. The resulting datasets contain 17,504 training
@@ -70,13 +70,17 @@ Outputs go to `data/derived/` (steps 01–04) and `results/<case>__<test>/` (ste
   5,639 s (NYSM), and 6,616 s (Hybrid).
 - The three case-study runs were also regenerated with their predictive distributions. Figures 1–3
   now use the corrected pipeline outputs; Figure 1 no longer reads `results/legacy/`.
-- Verification currently reports 14 passing tests and one skipped optional comparison whose external
+- Verification currently reports 21 passing tests and one skipped optional comparison whose external
   legacy lag-correlation file is not available. `git diff --check` passes.
 - The SHAP budget-sensitivity experiment is complete: 27/27 archives at three leads, three budgets,
   and three estimator seeds. Budgets 512 and 1,024 failed the fixed stability criteria; the user
-  selected 2,048. The next stage will explain all 5,000 cases at T+60/T+180/T+360 to select the
-  production sample count. These three full-test runs are active in Slurm jobs 4906–4908. Production
-  remains 0/24 lead files, so Figure 4 is not yet regenerated.
+  selected 2,048. Slurm jobs 4906–4908 then explained all 5,000 cases at T+60/T+180/T+360, producing
+  150/150 valid chunks and three valid `(5000, 745)` merged archives. The prespecified 100-chain
+  sample-count analysis selected 1,920 under the original combined overall/subgroup criterion. After
+  reviewing subgroup similarity and compute cost, the user narrowed full-lead production to overall
+  importance and selected 480 stratified cases at budget 2,048. The complete 5,000-case records at the
+  three anchor leads are reserved for optional seasonal/day-night supplementary analysis. Production
+  remains paused at 0/24 lead files, so Figure 4 is not yet regenerated.
 
 Library code is in `src/gustnow/`:
 
@@ -170,10 +174,17 @@ It evaluated 1,612,800 coalitions and completed in 40–42 minutes across three 
 nor 1,024 passed the fixed feature-ranking, grouped-importance, efficiency, and seed-stability checks;
 the user therefore selected 2,048 on 2026-10-05.
 
-Sample-count sensitivity will use all 5,000 cases at T+60, T+180, and T+360 as the reference, then
-derive repeated nested subsets without recomputing SHAP. The smallest stable sample count will be used
-for all 24 production leads and for overall, seasonal, diurnal, and day/night summaries. The three
-full-test sample-sensitivity jobs are running in Slurm; no remaining-lead production job has been launched.
+Sample-count sensitivity used all 5,000 cases at T+60, T+180, and T+360 as the reference, then derived
+100 nested, proportionally allocated replicate chains at 96, 192, 480, 960, 1,920, and 3,840 cases.
+The first count passing the frozen criteria at all three leads was 1,920. At the limiting T+180 lead,
+96/100 chains passed at 1,920 versus 88/100 at 960. Detailed tables are under
+`results/shap_sample_sensitivity/`, and the supplementary diagnostic is
+`figures/shap_sample_sensitivity.png`. The later production decision narrows the estimand to overall
+importance: 480 cases had category-magnitude pass rates of 99–100% and 95th-percentile maximum errors
+of 6.0–7.7%; its T+180 failure under the original rule came from ordering changes among nearly tied
+categories. Accordingly, overall production will use 480 cases and budget 2,048 at all 24 leads.
+The existing 5,000-case anchor records will be used only for optional subgroup supplementary results.
+Sensitivity remains documented as supporting evidence. No remaining-lead job has been launched.
 
 ### Corrected pipeline versus the published run
 
