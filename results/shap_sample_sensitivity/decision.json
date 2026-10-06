@@ -1,0 +1,66 @@
+{
+  "chain_seed": 20261006,
+  "criteria": {
+    "category_order_unchanged": true,
+    "maximum_category_relative_difference": 0.1,
+    "minimum_passing_replicates": 95,
+    "minimum_top10_overlap": 8,
+    "top10_leads_min": [
+      60,
+      360
+    ]
+  },
+  "day_night_sensitivity_definition": "Provisional fixed-clock day=06:00-17:59 America/New_York; ancillary interval widths only; G3 remains open for the production definition.",
+  "fallback_used": false,
+  "n_replicates": 100,
+  "pass_by_lead_min": {
+    "192": {
+      "180": false,
+      "360": false,
+      "60": false
+    },
+    "1920": {
+      "180": true,
+      "360": true,
+      "60": true
+    },
+    "3840": {
+      "180": true,
+      "360": true,
+      "60": true
+    },
+    "480": {
+      "180": false,
+      "360": true,
+      "60": true
+    },
+    "96": {
+      "180": false,
+      "360": false,
+      "60": false
+    },
+    "960": {
+      "180": false,
+      "360": true,
+      "60": true
+    }
+  },
+  "pass_by_sample_count": {
+    "192": false,
+    "1920": true,
+    "3840": true,
+    "480": false,
+    "96": false,
+    "960": false
+  },
+  "recommended_sample_count": 1920,
+  "reference_sample_count": 5000,
+  "tested_sample_counts": [
+    96,
+    192,
+    480,
+    960,
+    1920,
+    3840
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "budget": 2048,
+  "chunks": 50,
+  "elapsed_seconds": 42401.89714765549,
+  "lead_min": 60,
+  "n_features": 745,
+  "n_samples": 5000,
+  "seed": 0,
+  "slurm_job_id": "4906",
+  "status": "complete",
+  "step": 11
+}
