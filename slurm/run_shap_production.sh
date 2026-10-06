@@ -18,12 +18,23 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 RUNNER=scripts/10_shap_production.py
 
+# Use the active environment's python, not whatever `python` is first on PATH (tmux login shells can
+# put the conda base python first). Jobs inherit this PATH. The orchestrator's own python calls are
+# single-threaded: OpenBLAS sizing buffers for every login-node core can exceed the login memory limit.
+if [[ -z "${CONDA_PREFIX:-}" || ! -x "${CONDA_PREFIX}/bin/python" ]]; then
+    echo "ERROR: activate gustnow-next first" >&2
+    exit 2
+fi
+export PATH="${CONDA_PREFIX}/bin:${PATH}"
+py() { OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 "${CONDA_PREFIX}/bin/python" "$@"; }
+
 MACHINE="${1:-}"
 MACHINE="${MACHINE#machine=}"
 shift || true
 
 if [[ "${MACHINE}" == status ]]; then
-    exec python "${RUNNER}" --status
+    py "${RUNNER}" --status
+    exit
 fi
 
 case "${MACHINE}" in
@@ -42,16 +53,16 @@ if [[ "${FORCE_MACHINE:-0}" != 1 && "${HOST_LC}" != "${MACHINE}"* ]]; then
     echo "ERROR: machine=${MACHINE} but this host is ${HOST} (FORCE_MACHINE=1 to override)" >&2
     exit 2
 fi
-python -c "import gustnow, tabpfn, shapiq" || { echo "ERROR: activate gustnow-next first" >&2; exit 2; }
+py -c "import gustnow, tabpfn, shapiq" || { echo "ERROR: gustnow, tabpfn or shapiq failed to import with ${CONDA_PREFIX}/bin/python" >&2; exit 2; }
 
 if [[ $# -gt 0 ]]; then
     LEADS=("$@")
 else
-    read -r -a LEADS <<< "$(python "${RUNNER}" --split "${MACHINE}")"
+    read -r -a LEADS <<< "$(py "${RUNNER}" --split "${MACHINE}")"
 fi
 
 # Leads already complete on this machine (merged file validates) are skipped.
-python "${RUNNER}" --status > /dev/null
+py "${RUNNER}" --status > /dev/null
 COMPLETE=" $(awk -F, 'NR > 1 && $4 == "complete" {printf "%s ", $1}' results/shap_production/status.csv)"
 
 mkdir -p slurm_logs
