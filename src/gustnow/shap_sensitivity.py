@@ -59,6 +59,76 @@ def stratified_sample_indices(x_static: np.ndarray, n_samples: int, seed: int = 
     return index, labels[index]
 
 
+def nested_proportional_indices(labels: np.ndarray, sample_sizes: list[int] | tuple[int, ...],
+                                n_replicates: int = 100, seed: int = 0) -> dict[int, np.ndarray]:
+    """Return reproducible nested, proportionally allocated stratified samples.
+
+    The smallest subset contains at least one member of every stratum. Larger subsets retain all
+    earlier members and add cases to the strata furthest below their full-population proportions.
+    Rows of each returned array are independent replicate chains; columns contain sorted indices.
+    """
+    labels = np.asarray(labels)
+    sizes = tuple(int(size) for size in sample_sizes)
+    if labels.ndim != 1 or len(labels) == 0:
+        raise ValueError("labels must be a non-empty one-dimensional array")
+    if not sizes or any(size <= 0 or size > len(labels) for size in sizes):
+        raise ValueError("sample sizes must be between 1 and the population size")
+    if tuple(sorted(set(sizes))) != sizes:
+        raise ValueError("sample sizes must be unique and increasing")
+    if n_replicates <= 0:
+        raise ValueError("n_replicates must be positive")
+
+    unique = np.unique(labels)
+    members = [np.flatnonzero(labels == label) for label in unique]
+    counts = np.asarray([len(group) for group in members], dtype="int64")
+    if sizes[0] < len(unique):
+        raise ValueError("the smallest sample must contain at least one case per stratum")
+    proportions = counts / counts.sum()
+
+    # Quotas are shared across replicates; only the within-stratum permutations change.
+    quotas_by_size = {}
+    quota = np.ones(len(unique), dtype="int64")
+    for size in sizes:
+        while quota.sum() < size:
+            available = quota < counts
+            deficit = size * proportions - quota
+            deficit[~available] = -np.inf
+            quota[int(np.argmax(deficit))] += 1
+        quotas_by_size[size] = quota.copy()
+
+    result = {size: np.empty((n_replicates, size), dtype="int64") for size in sizes}
+    for replicate in range(n_replicates):
+        rng = np.random.default_rng(seed + replicate)
+        permutations = [rng.permutation(group) for group in members]
+        for size in sizes:
+            selected = np.concatenate([order[:n] for order, n in zip(permutations, quotas_by_size[size])])
+            result[size][replicate] = np.sort(selected)
+    return result
+
+
+def top_feature_indices(importance: np.ndarray, n_top: int = 10) -> np.ndarray:
+    """Indices of the largest feature importances in descending order."""
+    importance = np.asarray(importance)
+    if importance.ndim != 1 or not 0 < n_top <= len(importance):
+        raise ValueError("n_top must be valid for a one-dimensional importance vector")
+    return np.argsort(importance, kind="stable")[-n_top:][::-1]
+
+
+def grouped_top_importance(importance: np.ndarray, categories: np.ndarray,
+                           top_k: int = 5) -> dict[str, float]:
+    """Mean of the top-k feature importances within each predictor category."""
+    importance, categories = np.asarray(importance), np.asarray(categories)
+    if importance.ndim != 1 or categories.shape != importance.shape:
+        raise ValueError("importance and categories must be aligned one-dimensional arrays")
+    result = {}
+    for category in sorted(np.unique(categories)):
+        values = importance[categories == category]
+        if len(values) == 0:
+            raise ValueError(f"category {category!r} has no features")
+        result[str(category)] = float(np.sort(values)[-top_k:].mean())
+    return result
+
+
 def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
