@@ -17,8 +17,10 @@ dependencies:
   - nbformat
   - nbclient
   - ipykernel
+  - jupyterlab
   - pytest
   - pot              # optimal transport, for the Kantorovich distance
+  - setuptools>=68   # build backend required by the editable project install
   - pip
   - pip:
       # cu124 wheel: matches the NVIDIA 12.4 driver on the lab workstations
@@ -29,4 +31,6 @@ dependencies:
       # lead author's files; that one-time export is already in results/legacy/.
       - tabpfn==8.5.0
       - "tabpfn-extensions[interpretability]==0.6.3"
+      # Pin the OddSHAP implementation used by the recorded sensitivity experiments.
+      - shapiq==1.7.0
       - -e .
