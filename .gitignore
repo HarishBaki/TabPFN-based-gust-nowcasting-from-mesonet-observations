@@ -24,3 +24,5 @@ results/**/predictions.npz
 
 # lead author's original result pickles (~7 GB each); exported to results/legacy/
 legacy/tabpfn_*.pkl
+/results/shap_production/step_*/chunks/
+/results/shap_production/status.csv
