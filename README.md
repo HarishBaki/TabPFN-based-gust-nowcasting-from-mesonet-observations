@@ -59,7 +59,7 @@ python scripts/05_train_predict.py --case hybrid --test case_20230326_0000 --kee
 Outputs go to `data/derived/` (steps 01–04) and `results/<case>__<test>/` (step 05: `metrics.csv`,
 `predictions.npz` with mean/median/mode/quantiles, and optionally the full predictive distribution).
 
-### Current reproduction status (2026-10-06)
+### Current reproduction status (2026-10-07)
 
 - The raw NYSM and HRRR data are present under `data/raw/`; Git ignores this directory.
 - Steps 01–04 were rerun from the copied raw data. The resulting datasets contain 17,504 training
@@ -80,7 +80,9 @@ Outputs go to `data/derived/` (steps 01–04) and `results/<case>__<test>/` (ste
   reviewing subgroup similarity and compute cost, the user narrowed full-lead production to overall
   importance and selected 480 stratified cases at budget 2,048. The complete 5,000-case records at the
   three anchor leads are reserved for optional seasonal/day-night supplementary analysis. Production
-  remains paused at 0/24 lead files, so Figure 4 is not yet regenerated.
+  is complete at all 24 leads, split across Chaos and the DGX and unified on Chaos. Figure 4 was
+  regenerated from the shared 480-case production subset; its source validates the manifest, lead
+  set, sample indices, feature schema, budget, and seed before plotting.
 
 Library code is in `src/gustnow/`:
 
@@ -119,7 +121,7 @@ Figures follow the layout and styling of the published ones in the `manuscript` 
 | Figure 1 | RMSE by lead time | done; regenerated from all 72 leads for all three setups on the 5000-sample test set |
 | Figure 2 | 26 Mar 2023 case maps and station series | done; TabPFN curves come from regenerated case runs, so differ slightly from the paper |
 | Figure 3 | Distributional verification | done; persistence matches the paper exactly, TabPFN curves as for Fig. 2 |
-| Figure 4 | SHAP importance | code done (tested on synthetic SHAP files); needs `results/shap/` from `scripts/06_shap.py` |
+| Figure 4 | SHAP importance | done; 24 production leads, shared 480-case subset, budget 2,048 |
 
 ## Reproducing the published results
 
@@ -166,7 +168,7 @@ legacy notebook.
 
 ## Open items
 
-### SHAP plan for Figure 4 (not yet executed)
+### SHAP plan for Figure 4
 
 The authoritative cross-tool plan is `../../SHAP_PLAN.md`. The completed sensitivity experiment used
 50 shared stratified samples, T+60/T+180/T+360, budgets 512/1,024/2,048, and estimator seeds 0/1/2.
@@ -182,9 +184,12 @@ The first count passing the frozen criteria at all three leads was 1,920. At the
 `figures/shap_sample_sensitivity.png`. The later production decision narrows the estimand to overall
 importance: 480 cases had category-magnitude pass rates of 99–100% and 95th-percentile maximum errors
 of 6.0–7.7%; its T+180 failure under the original rule came from ordering changes among nearly tied
-categories. Accordingly, overall production will use 480 cases and budget 2,048 at all 24 leads.
+categories. Accordingly, overall production uses 480 cases and budget 2,048 at all 24 leads.
 The existing 5,000-case anchor records will be used only for optional subgroup supplementary results.
-Sensitivity remains documented as supporting evidence. No remaining-lead job has been launched.
+Sensitivity remains documented as supporting evidence. The 21 non-anchor leads and three subsetted
+anchor leads are complete, and `figures/fig4_shap.png` is rendered from the unified production set.
+The optional subgroup supplement remains deferred until its time-zone and day/night definitions are
+fixed.
 
 ### Corrected pipeline versus the published run
 

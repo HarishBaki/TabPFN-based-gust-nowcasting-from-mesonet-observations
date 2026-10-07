@@ -10,7 +10,7 @@ is saved as a PNG to `figures/`. Layout, colours and labels follow the published
 | Figure 1 | RMSE by lead time, 2023 test set | `results/<setup>__test_2023/metrics.csv` | `scripts/05_train_predict.py` |
 | Figure 2 | 26 Mar 2023 case: gust maps and station series | `results/<setup>__case_20230326_0000/predictions.npz` | `scripts/05_train_predict.py --test case_20230326_0000` |
 | Figure 3 | 26 Mar 2023 case: distributional verification | same | same |
-| Figure 4 | SHAP feature importance of TabPFN-Hybrid | `results/shap/hybrid__test_2023/step_XX.npz`, `data/derived/datasets/test_2023.npz` | `scripts/06_shap.py` |
+| Figure 4 | SHAP feature importance of TabPFN-Hybrid | `results/shap_production/{manifest.json,step_XX/merged.npz}`, `data/derived/datasets/test_2023.npz` | `scripts/10_shap_production.py` |
 
 The three TabPFN setups differ only in their predictors: **HRRR** (HRRR guidance only),
 **NYSM** (station observations only) and **Hybrid** (both). Persistence and raw HRRR are the
@@ -265,19 +265,40 @@ scores[scores.lead_min.isin(SELECTED_LEADS)].pivot(
 
 (a) Importance of each predictor type (NYSM observations, HRRR guidance, temporal and geographic
 encodings) by lead time: the mean |SHAP| of the type's five most important features, where a
-feature's importance is its mean |SHAP| over the explained 2023 test samples. Dashed lines mark the
-lead times of (b) and (c).
+feature's importance is its mean |SHAP| over the frozen, stratified 480-case production subset of
+the 2023 test set. The subset is identical at all 24 lead times and uses OddSHAP budget 2,048 and
+estimator seed 0. Dashed lines mark the lead times of (b) and (c).
 (b), (c) SHAP values of the 10 most important individual features at 60 and 360 min lead time, one
 dot per explained sample, coloured by the feature's value (beeswarm).
 
+The separate sample-count sensitivity analysis uses complete 5,000-case records at T+60, T+180,
+and T+360; those records are not mixed into this figure. The original joint overall/subgroup
+criterion selected 1,920 cases. After the production estimand was narrowed to overall importance,
+480 cases were selected because category magnitudes were within 10% of the 5,000-case reference in
+99/100, 100/100, and 100/100 replicate chains at the three anchor leads. The optional seasonal and
+day/night supplement also uses the 5,000-case anchor records and requires separately documented
+temporal definitions.
+
 ```python
-SHAP_DIR = paths.results_dir / "shap" / "hybrid__test_2023"
-records = [np.load(f) for f in sorted(SHAP_DIR.glob("step_*.npz"))]
-assert records, f"no SHAP results in {SHAP_DIR}; run scripts/06_shap.py"
+import json
+
+SHAP_DIR = paths.results_dir / "shap_production"
+manifest = json.loads((SHAP_DIR / "manifest.json").read_text())
+record_paths = [SHAP_DIR / f"step_{step:02d}" / "merged.npz" for step in manifest["steps"]]
+missing = [str(path) for path in record_paths if not path.exists()]
+assert not missing, f"missing production SHAP records: {missing}"
+records = [np.load(path, allow_pickle=False) for path in record_paths]
 names = records[0]["feature_names"]
 categories = np.array([feature_category(n) for n in names])
 shap_lead = np.array([int(r["lead_min"]) for r in records])
-print(f"{len(records)} lead times, {records[0]['values'].shape[0]} samples each")
+expected_index = np.asarray(manifest["sample_index"])
+assert len(records) == 24 and np.array_equal(shap_lead, manifest["lead_minutes"])
+assert all(r["values"].shape == (manifest["n_samples"], manifest["n_features"]) for r in records)
+assert all(np.array_equal(r["sample_index"], expected_index) for r in records)
+assert all(np.array_equal(r["feature_names"], names) for r in records)
+assert all(int(r["budget"]) == manifest["budget"] and int(r["seed"]) == manifest["seed"] for r in records)
+print(f"{len(records)} lead times, {manifest['n_samples']} shared samples each; "
+      f"budget {manifest['budget']}, seed {manifest['seed']}")
 
 # feature values of the explained samples, for the beeswarm colours
 test = load_dataset(dataset_file(paths.derived_dir, "test_2023"))

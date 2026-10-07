@@ -1,0 +1,14 @@
+{
+  "elapsed_seconds": 4179.7,
+  "finished_utc": "2026-10-06T17:21:07.337729+00:00",
+  "gpu": "NVIDIA RTX A6000",
+  "host": "Chaos",
+  "kind": "computed",
+  "lead_min": 15,
+  "machine": "chaos",
+  "slurm_job_id": "4909",
+  "started_utc": "2026-10-06T16:11:27.622327+00:00",
+  "status": "complete",
+  "step": 2,
+  "torch": "2.6.0+cu124"
+}

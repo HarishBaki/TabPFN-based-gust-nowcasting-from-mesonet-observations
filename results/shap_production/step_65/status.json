@@ -1,0 +1,14 @@
+{
+  "elapsed_seconds": 3481.3,
+  "finished_utc": "2026-10-06T20:10:50.245113+00:00",
+  "gpu": "NVIDIA A100-SXM4-80GB",
+  "host": "dgx09",
+  "kind": "computed",
+  "lead_min": 330,
+  "machine": "dgx",
+  "slurm_job_id": "129524",
+  "started_utc": "2026-10-06T19:12:48.896429+00:00",
+  "status": "complete",
+  "step": 65,
+  "torch": "2.6.0+cu124"
+}
