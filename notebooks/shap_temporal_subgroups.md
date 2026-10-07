@@ -96,10 +96,91 @@ fig.savefig(out, dpi=220, bbox_inches="tight")
 out
 ```
 
-## Absolute importance and sample counts
+### Interpretation
 
-The plotted percentage contrasts are accompanied by the absolute mean |SHAP| values in the same
-units as Figure 4.
+This figure shows the percentage deviation of each subgroup from the corresponding all-case SHAP
+importance at T+60, T+180, and T+360 minutes. The all-case importance itself is not plotted here; it
+is the reference represented by the vertical zero line in each panel. A point to the right of zero
+means that the subgroup importance is above its all-case reference at that lead, while a point to the
+left means that it is below the reference. The distance from zero gives the size of that relative
+deviation, not the absolute importance of the predictor category. The whiskers show uncertainty in
+the estimated deviation from resampling calendar days and describe variability within the 2023 test
+distribution.
+
+The comparison within each lead is not driven by different feature selection among subgroups. The
+same features, chosen using all cases, are used for every season and for both day and night. NYSM and
+HRRR contribute their five highest-ranked features, while all four temporal features (sine and cosine
+of day-of-year and hour-of-day) and both geographic features (longitude and latitude) are included.
+Consequently, nonzero deviations in the temporal and geographic categories indicate that their mean
+absolute SHAP importance within a subgroup differs from the corresponding all-case reference.
+Temporal deviations are expected in part because season and day/night are directly related to the
+encoded time variables. Geographic deviations can arise because latitude and longitude represent
+spatial differences among stations and can interact with weather conditions, season, and solar
+regime. These relative deviations describe subgroup differences in model reliance and should not be
+interpreted as absolute importance or as independent causal effects of time or location.
+
+## Absolute subgroup importance across anchor leads
+
+Unlike the percentage-departure figure above, this figure shows the absolute mean |SHAP| importance
+for each subgroup in the same units as Figure 4(a). Each panel corresponds to one season or solar
+regime, and the four lines show how the predictor-category importance changes across the three
+available anchor leads. All panels share the same vertical scale. Whiskers are the corresponding 95%
+calendar-day cluster-bootstrap intervals. Lines connect the three discrete estimates only as a visual
+guide; subgroup SHAP values were not computed at the intervening lead times.
+
+```python
+LINE_STYLE = {
+    "NYSM": {"color": "red", "linestyle": "-", "marker": "o"},
+    "HRRR": {"color": "blue", "linestyle": "-", "marker": "s"},
+    "geographic": {"color": "black", "linestyle": "--", "marker": "D"},
+    "temporal": {"color": "black", "linestyle": "-", "marker": "^"},
+}
+PANELS = [
+    ("season", "DJF", "DJF"),
+    ("season", "MAM", "MAM"),
+    ("season", "JJA", "JJA"),
+    ("season", "SON", "SON"),
+    ("day_night", "day", "Day"),
+    ("day_night", "night", "Night"),
+]
+
+fig, axes = plt.subplots(2, 3, figsize=(14, 8), sharex=True, sharey=True)
+for panel_i, (ax, (summary_type, group, title)) in enumerate(zip(axes.flat, PANELS)):
+    panel = summary[(summary.summary_type == summary_type) & (summary.group == group)]
+    for category, style in LINE_STYLE.items():
+        rows = panel[panel.category == category].sort_values("lead_min")
+        center = rows.importance.to_numpy()
+        lower = rows["importance_lower_2.5"].to_numpy()
+        upper = rows["importance_upper_97.5"].to_numpy()
+        ax.errorbar(
+            rows.lead_min, center,
+            yerr=np.vstack([center - lower, upper - center]),
+            label=category, markersize=5, capsize=2.5, linewidth=1.6,
+            elinewidth=1, **style,
+        )
+    ax.set_title(title, fontsize=13)
+    ax.set_xticks(manifest["lead_minutes"])
+    ax.set_ylim(bottom=0)
+    ax.grid(True, linestyle=":", alpha=0.45)
+    ax.text(-0.12, 1.04, f"({chr(97 + panel_i)})", transform=ax.transAxes,
+            fontsize=13, fontweight="bold")
+    if panel_i // 3 == 1:
+        ax.set_xlabel("Forecast lead (min)")
+    if panel_i % 3 == 0:
+        ax.set_ylabel(r"Mean $|\mathrm{SHAP}|$ (m s$^{-1}$)")
+
+handles, labels = axes.flat[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="lower center", ncol=4, frameon=False,
+           bbox_to_anchor=(0.5, -0.01))
+fig.tight_layout(rect=(0, 0.055, 1, 1), h_pad=2.0, w_pad=1.4)
+out_absolute = paths.figures_dir / "figS_shap_temporal_subgroups_absolute.png"
+fig.savefig(out_absolute, dpi=220, bbox_inches="tight")
+out_absolute
+```
+
+### Numerical values and sample counts
+
+The absolute values plotted above and their sample counts are retained in the companion table.
 
 ```python
 summary[[
