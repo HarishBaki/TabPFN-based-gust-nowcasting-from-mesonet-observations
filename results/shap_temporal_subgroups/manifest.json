@@ -1,0 +1,126 @@
+{
+  "bootstrap": {
+    "dates_by_season": {
+      "DJF": 90,
+      "JJA": 92,
+      "MAM": 92,
+      "SON": 91
+    },
+    "interval": "percentile 95%",
+    "method": "season-stratified local-calendar-day cluster bootstrap",
+    "n_replicates": 2000,
+    "n_unique_dates": 365,
+    "seed": 20261007
+  },
+  "categories": [
+    "NYSM",
+    "HRRR",
+    "temporal",
+    "geographic"
+  ],
+  "day_night_definition": "target-station solar elevation at initialization; day >= 0 degrees, night < 0 degrees",
+  "lead_minutes": [
+    60,
+    180,
+    360
+  ],
+  "n_samples": 5000,
+  "schema_version": 1,
+  "season_definition": "DJF/MAM/JJA/SON from America/New_York forecast-initialization date",
+  "source": "three 5,000-case SHAP anchor records",
+  "source_sha256": {
+    "step_11": "0928518000e3cab13e2a353aeeee48f2424a544025401c1bda9baeb438ab46a4",
+    "step_35": "5a44535effe68344fe3362548cf371635604f6038019b8d4df7317c2b1da62c1",
+    "step_71": "1c1d11f11dff7acd3b52b4429b7fad25dc3df844a13d34ab0b01fec61b4fcb3f",
+    "test_2023": "9994aeb32714118e481ee4b6f25ab974a80a8571ed39de77979ba5ab6c81e5f8"
+  },
+  "steps": [
+    11,
+    35,
+    71
+  ],
+  "time_reference": "forecast initialization (last observed step; model temporal-feature reference)",
+  "time_zone": "America/New_York",
+  "top_feature_policy": "up to five selected once per lead/category from all 5,000 cases and frozen across subgroups; all available features are used when a category has fewer than five",
+  "top_features": {
+    "180": {
+      "HRRR": [
+        "hrrr-site0-gust-+180min",
+        "hrrr-site0-gust-+210min",
+        "hrrr-site0-gust-+225min",
+        "hrrr-site0-gust-+165min",
+        "hrrr-site0-gust-+150min"
+      ],
+      "NYSM": [
+        "NYSM-site0-gust-t-0min",
+        "NYSM-site0-gust-t-5min",
+        "NYSM-site0-gust-t-15min",
+        "NYSM-site0-gust-t-25min",
+        "NYSM-site0-gust-t-10min"
+      ],
+      "geographic": [
+        "geo-lat",
+        "geo-lon"
+      ],
+      "temporal": [
+        "time-cos_hour",
+        "time-sin_hour",
+        "time-sin_doy",
+        "time-cos_doy"
+      ]
+    },
+    "360": {
+      "HRRR": [
+        "hrrr-site0-gust-+345min",
+        "hrrr-site0-gust-+300min",
+        "hrrr-site0-gust-+360min",
+        "hrrr-site0-gust-+330min",
+        "hrrr-site0-gust-+315min"
+      ],
+      "NYSM": [
+        "NYSM-site0-wdir_cos-max1h",
+        "NYSM-site0-wdir_sin-max5h",
+        "NYSM-site0-wdir_sin-max6h",
+        "NYSM-site0-wdir_sin-max3h",
+        "NYSM-site0-wdir_cos-max2h"
+      ],
+      "geographic": [
+        "geo-lat",
+        "geo-lon"
+      ],
+      "temporal": [
+        "time-cos_hour",
+        "time-sin_hour",
+        "time-sin_doy",
+        "time-cos_doy"
+      ]
+    },
+    "60": {
+      "HRRR": [
+        "hrrr-site0-gust-+90min",
+        "hrrr-site0-gust-+75min",
+        "hrrr-site0-gust-+60min",
+        "hrrr-site0-gust-+30min",
+        "hrrr-site0-gust-+45min"
+      ],
+      "NYSM": [
+        "NYSM-site0-gust-t-0min",
+        "NYSM-site0-gust-t-25min",
+        "NYSM-site0-gust-t-20min",
+        "NYSM-site0-gust-t-15min",
+        "NYSM-site0-gust-t-5min"
+      ],
+      "geographic": [
+        "geo-lat",
+        "geo-lon"
+      ],
+      "temporal": [
+        "time-sin_hour",
+        "time-cos_hour",
+        "time-sin_doy",
+        "time-cos_doy"
+      ]
+    }
+  },
+  "top_k": 5
+}
