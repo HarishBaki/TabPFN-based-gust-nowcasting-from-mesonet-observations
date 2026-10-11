@@ -174,8 +174,6 @@ legacy notebook.
 
 ### Gridded nowcasts with S2G-DI
 
-Chaos execution and artifact audit: [S2GDI_CHAOS_HANDOFF.md](docs/S2GDI_CHAOS_HANDOFF.md).
-
 Initialize the pinned public dependency with `git submodule update --init --recursive`
 (or clone with `--recurse-submodules`). Keep its Python 3.10 environment separate
 from `gustnow-next`; follow `external/S2G-DI/README.md` for environment setup.
