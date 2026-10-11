@@ -172,6 +172,52 @@ legacy notebook.
 
 ## Open items
 
+### Gridded nowcasts with S2G-DI
+
+Chaos execution and artifact audit: [S2GDI_CHAOS_HANDOFF.md](docs/S2GDI_CHAOS_HANDOFF.md).
+
+Initialize the pinned public dependency with `git submodule update --init --recursive`
+(or clone with `--recurse-submodules`). Keep its Python 3.10 environment separate
+from `gustnow-next`; follow `external/S2G-DI/README.md` for environment setup.
+Inside `external/S2G-DI`, download the full checkpoint manifest:
+
+```bash
+python tools/download_checkpoints_from_hf.py --revision 95d473b59247e392ee0447073fbcc8c6ca2c88ad
+```
+
+Use lab/scratch `HF_HUB_CACHE` when home storage is limited. Do not use the
+v3.0.0 downloader's `--variable i10fg` filter: it skips the nested URMA run.
+Back in this repository, using `gustnow-next`:
+
+```bash
+python scripts/12_grid_nowcast.py --case hybrid --test case_20230326_0000 \
+  --s2gdi-python /absolute/path/to/s2gdi/bin/python \
+  --output-dir results/gridded/hybrid__case_20230326_0000/20230326T000000
+```
+
+Requires the saved `predictions.npz`, matching `run.json`, and case dataset;
+never fits forecasts, installs packages, or downloads weights implicitly.
+The current implementation deliberately accepts one case initialization only.
+It exports predictive mean gusts (m/s), recovers absolute coordinates from the
+saved offsets, and computes valid times from the saved lookback start/config.
+Public v3.0.0 commit and epoch-66 gust-only checkpoint/static hashes are checked.
+Inference uses the corrected buffered v2 mask and batch size 2.
+
+Outputs are `stations.nc`, one `gridded_gust.nc`, `station_report.json`,
+`inference.log`, and provenance `run.json`. Existing destinations are refused;
+failed runs retain a `.pending-*` directory with `failure.json`, not a completed
+manifest. Source archives remain untouched. `--leads 60 180 360` selects available
+lead minutes; `--export-only` requires no S2G-DI environment. The diagnostic
+`--observed-reference` mode grids dataset observations and is explicitly labelled
+**not TabPFN forecasts**; use a separate output directory for it.
+
+Missing means are not imputed and negative means are not clipped by the exporter.
+S2G-DI retains its nonnegative output clipping and zero-filled mask exterior;
+exterior zeros are not verified forecasts. Mean gridding does not propagate
+TabPFN uncertainty or establish improved forecast skill. The full Hybrid case
+acceptance and comparison figure require the case archive (absent on this DGX
+checkout at implementation time).
+
 ### SHAP plan for Figure 4
 
 The authoritative cross-tool plan is `../../SHAP_PLAN.md`. The completed sensitivity experiment used

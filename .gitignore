@@ -26,3 +26,6 @@ results/**/predictions.npz
 legacy/tabpfn_*.pkl
 /results/shap_production/step_*/chunks/
 /results/shap_production/status.csv
+
+# Gridded station inputs, fields, provenance, and inference logs are run products.
+/results/gridded/

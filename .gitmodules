@@ -1,0 +1,3 @@
+[submodule "external/S2G-DI"]
+	path = external/S2G-DI
+	url = https://gitlab.com/HarishBaki/S2G-DI.git
