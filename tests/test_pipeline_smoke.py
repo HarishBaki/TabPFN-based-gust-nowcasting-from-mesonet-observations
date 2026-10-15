@@ -113,6 +113,33 @@ def test_pipeline(synthetic):
     assert train["sampling_policy"].item() == "complete_window_within_period"
     # WHIT is excluded; S003 has a missing gust inside the case's forecast window
     assert set(case["sites"]) == set(STATIONS) - {"WHIT", "S003"}
+    assert test["t0"].shape == (10,) and "min_target_gust" not in test.files
+
+    # gust-conditioned test set: its own file, every sample above the threshold, default set untouched
+    before = (derived / "datasets" / "test_2023.npz").read_bytes()
+    run("04_build_datasets.py", synthetic, "--which", "test", "--min-target-gust", "12.5")
+    assert (derived / "datasets" / "test_2023.npz").read_bytes() == before
+    gusty = np.load(derived / "datasets" / "test_2023_gust12p5.npz")
+    assert gusty["y"].shape == (10, 72) and gusty["dataset_kind"].item() == "test"
+    assert (gusty["y"].max(axis=1) > 12.5).all()
+    assert gusty["min_target_gust"] == 12.5 and gusty["sample_seed"] == 125
+    assert gusty["sampler_candidates_consumed"] <= gusty["sampler_candidates_total"]
+    t0 = gusty["t0"].astype("datetime64[m]").astype(object)
+    assert all(t.minute == 5 for t in t0)
+    assert all(datetime.datetime(2023, 1, 1) <= t and t + datetime.timedelta(hours=12) <= datetime.datetime(2023, 1, 3, 0, 5)
+               for t in t0)
+    assert len(set(zip(t0, gusty["sites"]))) == 10          # no window drawn twice
+
+    # thinned: per station, starts at least 12 h apart
+    run("04_build_datasets.py", synthetic, "--which", "test", "--min-target-gust", "12.5", "--min-separation-hours", "12")
+    thin = np.load(derived / "datasets" / "test_2023_gust12p5_sep12h.npz")
+    assert thin["min_separation_hours"] == 12 and thin["y"].shape == (10, 72)
+    assert (thin["y"].max(axis=1) > 12.5).all()
+    t0 = thin["t0"].astype("datetime64[m]")
+    for site in set(thin["sites"]):
+        gaps = np.diff(np.sort(t0[thin["sites"] == site]))
+        assert (gaps >= np.timedelta64(12, "h")).all()
+    assert np.isnan(gusty["min_separation_hours"])
 
     run("05_train_predict.py", synthetic, "--case", "hybrid", "--steps", "0", "1")
     out = synthetic / "results" / "hybrid__test_2023"
@@ -120,3 +147,6 @@ def test_pipeline(synthetic):
     assert set(metrics.model) == {"tabpfn", "persistence", "hrrr"}
     pred = np.load(out / "predictions.npz")
     assert pred["mean"].shape == (10, 2) and pred["quantiles"].shape == (9, 10, 2)
+
+    run("05_train_predict.py", synthetic, "--case", "hybrid", "--steps", "0", "--test", "test_2023_gust12p5")
+    assert np.load(synthetic / "results" / "hybrid__test_2023_gust12p5" / "predictions.npz")["mean"].shape == (10, 1)

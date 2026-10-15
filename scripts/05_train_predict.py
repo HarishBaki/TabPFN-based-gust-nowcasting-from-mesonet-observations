@@ -32,7 +32,7 @@ def main():
     train = load_dataset(dataset_file(paths.derived_dir, "train"))
     test = load_dataset(dataset_file(paths.derived_dir, args.test))
     validate_dataset_metadata(train, cfg, "train")
-    validate_dataset_metadata(test, cfg, "test" if args.test == "test_2023" else "case")
+    validate_dataset_metadata(test, cfg, "case" if args.test.startswith("case_") else "test")
     steps = args.steps or list(range(cfg["horizon_len"]))
 
     x_train, _ = build_design_matrix(train["x_features"], train["x_static"], train["hrrr"], args.case)

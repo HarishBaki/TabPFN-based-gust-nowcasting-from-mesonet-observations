@@ -146,11 +146,36 @@ def build_training_set(builder: SampleBuilder, paths, cfg) -> tuple[dict, np.nda
     return data, bin_sizes
 
 
-def build_test_set(builder: SampleBuilder, cfg) -> tuple[dict, np.ndarray]:
+def gust_threshold_seed(cfg: dict, min_target_gust: float) -> int:
+    """Seed of a test set conditioned on the max target gust: test seed + 10 x threshold."""
+    return int(cfg["test"]["seed"]) + int(round(10 * min_target_gust))
+
+
+def gust_threshold_name(min_target_gust: float, min_separation_hours: float | None = None) -> str:
+    """Dataset name of a gust-conditioned test set, e.g. (14, 12) -> test_2023_gust14_sep12h."""
+    name = f"test_2023_gust{min_target_gust:g}"
+    if min_separation_hours is not None:
+        name += f"_sep{min_separation_hours:g}h"
+    return name.replace(".", "p")
+
+
+def build_test_set(builder: SampleBuilder, cfg, min_target_gust: float | None = None,
+                   min_separation_hours: float | None = None) -> tuple[dict, np.ndarray, dict]:
+    """Random test samples; with `min_target_gust`, only windows whose max observed target gust
+    exceeds it, drawn with `gust_threshold_seed` and optionally thinned to `min_separation_hours`
+    per station. Also returns metadata to save with the set."""
     te = cfg["test"]
+    seed = te["seed"] if min_target_gust is None else gust_threshold_seed(cfg, min_target_gust)
     samples, bin_sizes = sample_random_binned(builder, parse_time(te["start"]), parse_time(te["end"]),
-                                              te["sample_n"], builder.cross_stations, seed=te["seed"])
-    return samples.stacked(), bin_sizes
+                                              te["sample_n"], builder.cross_stations, seed=seed,
+                                              min_target_gust=min_target_gust,
+                                              min_separation_hours=min_separation_hours)
+    extra = {}
+    if min_target_gust is not None:
+        extra = {"min_target_gust": np.float64(min_target_gust), "sample_seed": np.int64(seed),
+                 "min_separation_hours": np.float64(np.nan if min_separation_hours is None else min_separation_hours),
+                 **{f"sampler_{k}": np.int64(v) for k, v in samples.info.items()}}
+    return samples.stacked(), bin_sizes, extra
 
 
 def build_case_study(builder: SampleBuilder, t_starts, reuse_stale_hrrr: bool = True) -> dict:

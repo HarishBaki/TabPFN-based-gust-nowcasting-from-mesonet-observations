@@ -3,7 +3,8 @@
 One `SampleBuilder` reads and assembles a sample for a given start time and target
 station. Three drivers decide which (time, station) pairs to draw:
 
-- `sample_random_binned`   random hours and stations over a period (training / test sets)
+- `sample_random_binned`   random hours and stations over a period (training / test sets);
+                           with `min_target_gust`, random hourly windows whose max target gust exceeds it
 - `sample_from_events`     around listed strong-gust events (oversampling strong bins)
 - `sample_fixed_times_all_sites`   every station at fixed times (case studies)
 
@@ -21,11 +22,12 @@ import random
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import netCDF4
 import numpy as np
 
 from .features import assemble_sample
 from .io_hrrr import HrrrStatus, read_hrrr_neighbors
-from .io_nysm import read_window, station_info, window_files
+from .io_nysm import daily_file, read_window, station_info, window_files
 from .neighbors import select_correlated_sites, select_distance_sites
 
 log = logging.getLogger(__name__)
@@ -45,32 +47,41 @@ def window_within_period(t0, t1, period_start, period_end) -> bool:
 @dataclass
 class SampleSet:
     """Stacked samples. Shapes: x_features (N, lookback, n_sites + 2), x_static (N, 6),
-    y (N, horizon), hrrr (N, hrrr_steps, n_hrrr_neighbors + 2), sites (N,)."""
+    y (N, horizon), hrrr (N, hrrr_steps, n_hrrr_neighbors + 2), sites (N,).
+
+    `t0` (lookback start of each sample) is stored only when every sample recorded it;
+    `info` holds sampler statistics that are not arrays."""
 
     x_features: list = field(default_factory=list)
     x_static: list = field(default_factory=list)
     y: list = field(default_factory=list)
     hrrr: list = field(default_factory=list)
     sites: list = field(default_factory=list)
+    t0: list = field(default_factory=list)
+    info: dict = field(default_factory=dict)
 
     def __len__(self):
         return len(self.y)
 
-    def append(self, x_features, x_static, y, hrrr, site):
+    def append(self, x_features, x_static, y, hrrr, site, t0=None):
         self.x_features.append(x_features)
         self.x_static.append(x_static)
         self.y.append(y)
         self.hrrr.append(hrrr)
         self.sites.append(site)
+        self.t0.append(t0)
 
     def stacked(self) -> dict[str, np.ndarray]:
-        return {
+        out = {
             "x_features": np.array(self.x_features),
             "x_static": np.array(self.x_static),
             "y": np.array(self.y),
             "hrrr": np.array(self.hrrr),
             "sites": np.array(self.sites, dtype=str),
         }
+        if self.t0 and all(t is not None for t in self.t0):
+            out["t0"] = np.array(self.t0, dtype="datetime64[m]")
+        return out
 
 
 class SampleBuilder:
@@ -131,7 +142,8 @@ class SampleBuilder:
 
 
 def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_list=(), seed: int = 42,
-                         allow_period_crossing: bool = False):
+                         allow_period_crossing: bool = False, min_target_gust: float | None = None,
+                         min_separation_hours: float | None = None):
     """Draw `n` valid samples at random hours and random stations.
 
     Stations are drawn from `site_list` when given (only those present that day),
@@ -142,7 +154,18 @@ def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_li
     in the inclusive period [t_start, t_end]. `allow_period_crossing=True` reproduces the
     legacy notebook, which constrained only the randomly drawn window start and therefore
     allowed late-December windows to extend into the next year.
+
+    With `min_target_gust`, only windows whose max observed target gust exceeds it are drawn
+    (see `sample_gust_exceedance`, which also takes `min_separation_hours`); the default path
+    and its draw order are unchanged.
     """
+    if min_target_gust is not None:
+        if allow_period_crossing:
+            raise ValueError("min_target_gust requires complete windows within the period")
+        return sample_gust_exceedance(builder, t_start, t_end, n, site_list, seed, min_target_gust,
+                                      min_separation_hours)
+    if min_separation_hours is not None:
+        raise ValueError("min_separation_hours is only supported with min_target_gust")
     if not allow_period_crossing and t_start + datetime.timedelta(hours=builder.total_hours) > t_end:
         raise ValueError("Sampling period is shorter than one complete lookback-plus-forecast window")
     random.seed(seed)
@@ -176,8 +199,114 @@ def sample_random_binned(builder: SampleBuilder, t_start, t_end, n: int, site_li
         sample = builder.assemble(window, lat, lon, rows)
         if sample is None:
             continue
-        out.append(*sample, hrrr, stations[site_i])
+        out.append(*sample, hrrr, stations[site_i], t0)
         bin_sizes[builder.gust_bin(window)] += 1
+    return out, bin_sizes
+
+
+def gust_exceedance_candidates(builder: SampleBuilder, t_start, t_end, site_list, min_target_gust: float):
+    """(t0, station) pairs, hourly t0 = hh:05, whose window lies in [t_start, t_end], has no
+    missing gust at the station, and whose max target gust exceeds `min_target_gust`.
+
+    Reads only the stations' gust series from the daily NYSM files, assuming 288 5-min steps
+    from 00:00 per file (as written). HRRR and neighbour validity are checked later.
+    """
+    L, H = builder.lookback_len, builder.horizon_len
+    day0 = datetime.datetime(t_start.year, t_start.month, t_start.day)
+    n_days = (t_end.date() - day0.date()).days + 1
+    sites = list(site_list)
+    gust = np.full((len(sites), n_days * 288), np.nan)
+    for d in range(n_days):
+        f = daily_file(builder.nysm_dir, day0 + datetime.timedelta(days=d))
+        if not f.is_file():
+            continue
+        stations, _, _ = station_info(f)
+        rows = [stations.index(s) if s in stations else -1 for s in sites]
+        with netCDF4.Dataset(f, "r") as nc:
+            g = np.ma.filled(nc.variables["wmax_merge"][:].astype(float), np.nan)
+        for k, r in enumerate(rows):
+            if r >= 0:
+                gust[k, d * 288:d * 288 + g.shape[1]] = g[r]
+
+    starts = np.arange(1, gust.shape[1] - (L + H) + 1, 12)       # 5-min indices of hh:05 from day0
+    starts = np.array([i for i in starts
+                       if window_within_period(day0 + int(i) * FIVE_MIN, day0 + int(i + L + H) * FIVE_MIN, t_start, t_end)],
+                      dtype=int)
+    idx = starts[:, None] + np.arange(L + H)[None, :]
+    out = []
+    for k, s in enumerate(sites):
+        w = gust[k][idx]
+        keep = np.isfinite(w).all(axis=1) & (w[:, L:].max(axis=1) > min_target_gust)
+        out.extend((day0 + int(i) * FIVE_MIN, s) for i in starts[keep])
+    out.sort()
+    return out
+
+
+def sample_gust_exceedance(builder: SampleBuilder, t_start, t_end, n: int, site_list, seed: int,
+                           min_target_gust: float, min_separation_hours: float | None = None):
+    """Draw `n` valid samples whose max observed target gust exceeds `min_target_gust`.
+
+    Rejection sampling with random hours is too slow at high thresholds, so the candidate
+    windows are listed first (`gust_exceedance_candidates`), shuffled with `seed`, and walked
+    through the usual read / HRRR / assemble path until `n` samples are valid. Statistics on
+    candidates and skips are stored in `out.info`.
+
+    `min_separation_hours` thins the draw: a candidate is skipped when its station already has
+    an accepted sample whose start is closer than this (12 h: no shared hour between windows).
+    Thinning in the shuffled order keeps the lead of the target peak distributed as in the full
+    pool; thinning in time order would favour each event's first window, whose peak is late.
+    """
+    if len(site_list) == 0:
+        raise ValueError("min_target_gust sampling needs an explicit site_list")
+    candidates = gust_exceedance_candidates(builder, t_start, t_end, site_list, min_target_gust)
+    random.seed(seed)
+    random.shuffle(candidates)
+    log.info("%d candidate windows with max target gust > %s m/s", len(candidates), min_target_gust)
+    out = SampleSet()
+    bin_sizes = np.zeros(12)
+    skips = {"thinned": 0, "missing_nysm_files": 0, "station_absent": 0, "hrrr": 0, "assemble": 0,
+             "threshold_mismatch": 0}
+    separation = None if min_separation_hours is None else datetime.timedelta(hours=min_separation_hours)
+    accepted = {}
+    consumed = 0
+    for t0, site in candidates:
+        if len(out) >= n:
+            break
+        consumed += 1
+        if separation is not None and any(abs(t0 - t) < separation for t in accepted.get(site, ())):
+            skips["thinned"] += 1
+            continue
+        if len(out) % 100 == 0:
+            log.info("sample %d (candidate %d): %s %s", len(out), consumed, t0, site)
+        files, t1 = builder.window(t0)
+        if not all(f.is_file() for f in files):
+            skips["missing_nysm_files"] += 1
+            continue
+        stations, lat, lon = station_info(files[0])
+        if site not in stations:
+            skips["station_absent"] += 1
+            continue
+        site_i = stations.index(site)
+        rows = builder.neighbor_rows(stations, lat, lon, site_i)
+        window, hrrr, status = builder.read(t0, files, t1, stations, rows)
+        if status is not HrrrStatus.OK:
+            skips["hrrr"] += 1
+            continue
+        if not np.max(window[1][0, builder.lookback_len:]) > min_target_gust:
+            skips["threshold_mismatch"] += 1
+            continue
+        sample = builder.assemble(window, lat, lon, rows)
+        if sample is None:
+            skips["assemble"] += 1
+            continue
+        out.append(*sample, hrrr, site, t0)
+        accepted.setdefault(site, []).append(t0)
+        bin_sizes[builder.gust_bin(window)] += 1
+    if len(out) < n:
+        raise RuntimeError(f"only {len(out)} of {n} valid samples above {min_target_gust} m/s "
+                           f"from {len(candidates)} candidates; skips {skips}")
+    out.info = {"candidates_total": len(candidates), "candidates_consumed": consumed, **skips}
+    log.info("gust > %s m/s: %s", min_target_gust, out.info)
     return out, bin_sizes
 
 
