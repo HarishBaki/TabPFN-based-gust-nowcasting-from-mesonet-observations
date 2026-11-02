@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--skip-stale-hrrr", action="store_true",
                         help="case studies: skip stations with missing HRRR files instead of reusing "
                              "the previous station's forecasts (the published behaviour)")
+    parser.add_argument("--cases", nargs="+", help="case studies to build (default: all in case_studies)")
     parser.add_argument("--min-target-gust", type=float,
                         help="test only: draw windows whose max observed target gust exceeds this (m/s); "
                              "written to test_2023_gust<X>.npz, test_2023.npz is left alone")
@@ -43,7 +44,12 @@ def main():
         save_dataset(dataset_file(paths.derived_dir, name), data, bin_sizes=bin_sizes,
                      **dataset_metadata(cfg, "test"), **extra)
     if "case" in args.which:
+        unknown = set(args.cases or ()) - set(cfg["case_studies"])
+        if unknown:
+            parser.error(f"unknown case studies: {sorted(unknown)}")
         for name, t_starts in cfg["case_studies"].items():
+            if args.cases and name not in args.cases:
+                continue
             data = build_case_study(builder, t_starts, reuse_stale_hrrr=not args.skip_stale_hrrr)
             save_dataset(dataset_file(paths.derived_dir, f"case_{name}"), data, **dataset_metadata(cfg, "case"))
 

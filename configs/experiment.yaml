@@ -55,8 +55,12 @@ test:
   seed: 0
 
 case_studies:
-  # lookback start times; forecasts are issued 6 h later (onset 2023-03-26 00 UTC)
+  # lookback start times; forecasts are issued 6 h later. Names give the issue time(s), as in the
+  # lead author's case files (figure_data/tabpfn_<setup>_case<name>*.pkl).
   "20230326_0000": ["2023-03-25 18:00"]
+  "20230401_1100": ["2023-04-01 05:00"]
+  # one dataset with three issue times (12, 15, 18 UTC); `time_index` tells them apart
+  "20230203_1200_1800": ["2023-02-03 06:00", "2023-02-03 09:00", "2023-02-03 12:00"]
 
 model:
   # TabPFN checkpoint version. The published runs used v3 (default regressor checkpoint):
