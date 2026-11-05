@@ -208,3 +208,39 @@ scores = pd.concat([figure_verification(*e) for e in EVENTS])
 scores[scores.lead_min.isin([15, 60, 120, 240, 360])].pivot_table(
     index=["tag", "lead_min"], columns="model", values=["kantorovich_km", "log_mean_bias"]).round(3)
 ```
+
+## Supplementary Figure S4 (3 February and 1 April 2023)
+
+The two additional events of supplement S4 side by side: Kantorovich distance (top) and log bias (bottom), from the
+`scores` above. The panels match the per-case Figure 3 layouts of `20230203_1200` and `20230401_1100`.
+
+```python
+S4_EVENTS = [("20230203_1200", "3 Feb 2023, 12 UTC"), ("20230401_1100", "1 Apr 2023, 11 UTC")]
+S4_STYLES = {"Persistence": "k-", "TabPFN-Hybrid": "g-", "TabPFN-HRRR": "r-"}
+
+fig, axes = plt.subplots(2, 2, figsize=(16, 9), sharex=True)
+for col, (tag, title) in enumerate(S4_EVENTS):
+    ev_scores = scores[scores.tag == tag]
+    for name, style in S4_STYLES.items():
+        s = ev_scores[ev_scores.model == name]
+        axes[0, col].plot(s.lead_min / 60, s.kantorovich_km, style, label=name)
+        axes[1, col].plot(s.lead_min / 60, s.log_mean_bias, style, label=name)
+    k_top = 10 * np.ceil(ev_scores.kantorovich_km.max() / 10) + 10
+    axes[0, col].set(ylim=(0, k_top))
+    axes[0, col].set_title(f"Kantorovich distance: {title}", fontsize=16)
+    axes[1, col].set(ylim=(-0.5, 0.5))
+    axes[1, col].set_title(f"Log bias: {title}", fontsize=16)
+    axes[1, col].set_xlabel("Forecast Time (Hrs)", fontsize=14)
+axes[0, 0].set_ylabel("Kantorovich distance (km)", fontsize=14)
+axes[1, 0].set_ylabel("Log bias ratio", fontsize=14)
+for ax, letter in zip(axes.flat, "abcd"):
+    panel_label(ax, letter, x=0, y=1.02, fontsize=18)
+    ax.grid(True, linestyle=":", alpha=0.5)
+    ax.legend(loc="upper left" if ax in axes[0] else "lower left", fontsize=11)
+fig.tight_layout(h_pad=2.5, w_pad=2.0)
+out = OUT / "S4_feb_apr"
+out.mkdir(parents=True, exist_ok=True)
+fig.savefig(out / "figS4_case_events.png", dpi=200, bbox_inches="tight")
+fig.savefig(out / "figS4_case_events.pdf", bbox_inches="tight")
+plt.close(fig)
+```
